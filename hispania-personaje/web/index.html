@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creador de personaje</title>
+<style>
+  :root {
+    --acc: 235, 60, 66;      /* color de acento (R, G, B) - lo cambia el menú de color */
+    --acc2: 183, 47, 51;
+    --on: #fff;              /* texto sobre el acento */
+    --gold: #ffc400;
+    --bg: rgba(18, 8, 9, .9);
+    --g: rgb(var(--acc));
+    --g2: rgb(var(--acc2));
+    --tx: 247, 240, 240;
+    --text: rgb(var(--tx));
+    --mute: #b3a3a4;
+    --line: rgba(var(--acc), .22);
+    --line-soft: rgba(var(--tx), .1);
+    --cell: rgba(var(--tx), .04);
+    --danger: #ffb454;
+    --lw: clamp(300px, 21vw, 390px);
+    --rw: clamp(250px, 17vw, 330px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font-family: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--text); font-size: 14px; -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  input, button { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  .hidden { display: none !important; }
+
+  #root { display: none; position: fixed; inset: 0; }
+  #root.open { display: block; }
+  #stage { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+  #stage.drag { cursor: grabbing; }
+  .shade {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(10, 3, 4, .8) 0, rgba(10, 3, 4, .35) 32%, rgba(10, 3, 4, 0) 52%),
+      linear-gradient(270deg, rgba(10, 3, 4, .6) 0, rgba(10, 3, 4, 0) 28%),
+      linear-gradient(0deg, rgba(10, 3, 4, .5) 0, rgba(10, 3, 4, 0) 20%);
+  }
+
+  /* ------------------------------------------------ paneles */
+  .panel {
+    position: absolute; background: var(--bg);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border: 1px solid var(--line); border-radius: 4px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+  }
+  .panel::before, .panel::after {
+    content: ""; position: absolute; width: 22px; height: 22px; pointer-events: none; border-color: var(--g); border-style: solid;
+  }
+  .panel::before { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
+  .panel::after { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
+
+  #left { left: 3vw; top: 4vh; bottom: 4vh; width: var(--lw); display: flex; flex-direction: column; }
+  #right { right: 3vw; top: 4vh; width: var(--rw); max-height: 92vh; display: flex; flex-direction: column; padding: 16px 14px 14px; }
+
+  /* cabecera izquierda */
+  .head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 0; }
+  .flagbar { height: 4px; margin: 0; background: linear-gradient(90deg, var(--g) 0 25%, var(--gold) 25% 75%, var(--g) 75% 100%); border-radius: 4px 4px 0 0; }
+  #logo { position: absolute; z-index: 3; top: 1.6vh; left: 50%; transform: translateX(-50%); height: clamp(64px, 9vh, 96px); width: auto; aspect-ratio: 1; border-radius: 14px; border: 2px solid var(--gold); box-shadow: 0 8px 28px rgba(0, 0, 0, .65), 0 0 0 1px rgba(0, 0, 0, .6); pointer-events: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; font-size: 10px; font-weight: 700; letter-spacing: .07em;
+    color: var(--g); background: rgba(var(--acc), .1); border: 1px solid var(--line); border-radius: 3px; text-transform: uppercase;
+  }
+  .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--g); box-shadow: 0 0 8px var(--g); }
+  .badge { margin-left: auto; padding: 4px 9px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--mute); border: 1px solid var(--line-soft); border-radius: 3px; text-transform: uppercase; }
+
+  .titlebar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 16px 0; }
+  .stepno { margin: 0 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--mute); text-transform: uppercase; }
+  h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1.05; }
+  .desc { margin: 0; font-size: 12px; line-height: 1.4; color: var(--mute); }
+
+  /* barra de categorías con flechas */
+  .tabbar { display: grid; grid-template-columns: 30px 1fr 30px; gap: 6px; align-items: center; padding: 12px 16px 0; }
+  .tabarrow {
+    height: 34px; font-size: 20px; line-height: 1; padding: 0 0 2px; background: var(--cell);
+    border: 1px solid var(--line); border-radius: 3px; color: var(--g);
+    transition: background .15s, opacity .15s;
+  }
+  .tabarrow:hover:not(:disabled) { background: rgba(var(--acc), .16); }
+  .tabarrow:disabled { opacity: .3; }
+  #tabscroll {
+    overflow-x: auto; scrollbar-width: none; position: relative;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  }
+  #tabscroll::-webkit-scrollbar { display: none; }
+  #tabs { display: flex; gap: 6px; position: relative; width: max-content; padding: 0 12px; }
+  #tabs button {
+    flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 8px;
+    font-weight: 600; font-size: 13px; color: var(--mute); background: var(--cell);
+    border: 1px solid var(--line-soft); border-radius: 3px; transition: color .15s, border-color .15s, background .15s;
+  }
+  #tabs button .tn { font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 2px; background: rgba(var(--tx), .08); }
+  #tabs button:hover { color: var(--text); }
+  #tabs button.lock { opacity: .55; }
+  #tabs button[aria-pressed=true] { color: var(--g); border-color: var(--g); background: rgba(var(--acc), .12); }
+  #tabs button[aria-pressed=true] .tn { background: var(--g); color: var(--on); }
+
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 16px 8px; scrollbar-width: thin; scrollbar-color: var(--g2) transparent; }
+  .scroll::-webkit-scrollbar { width: 6px; }
+  .scroll::-webkit-scrollbar-thumb { background: var(--g2); border-radius: 6px; }
+
+  /* formularios */
+  label.lab { display: block; margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--mute); text-transform: uppercase; }
+  .row { margin-bottom: 16px; }
+  .two { display: grid; grid-template-columns: 1fr 86px; gap: 10px; }
+  input[type=text], input[type=number] {
+    width: 100%; padding: 12px 14px; background: var(--cell); border: 1px solid var(--line-soft); border-radius: 3px;
+    outline: none; user-select: text; transition: border-color .15s, box-shadow .15s;
+  }
+  input[type=text]::placeholder, input[type=number]::placeholder { color: rgba(179, 163, 164, .6); }
+  input[type=text]:focus, input[type=number]:focus { border-color: var(--g); box-shadow: 0 0 0 3px rgba(var(--acc), .18); }
+  button:focus-visible { outline: 2px solid var(--g); outline-offset: 2px; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg button {
+    padding: 13px 0; font-weight: 700; background: var(--cell); border: 1px solid var(--line-soft); border-radius: 3px;
+    transition: background .15s, border-color .15s;
+  }
+  .seg button:hover { border-color: var(--line); }
+  .seg button[aria-pressed=true] { background: rgba(var(--acc), .16); border-color: var(--g); color: var(--g); }
+
+  /* controles ‹ › con barra */
+  .ctl { margin-bottom: 15px; }
+  .ctl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+  .ctl-head label { font-size: 14px; font-weight: 600; }
+  .ctl-head output { font-size: 12px; color: var(--g); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .ctl-body { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 10px; }
+  .ctl-body.solo { grid-template-columns: 1fr; }
+  .arrow {
+    height: 32px; font-size: 19px; line-height: 1; padding: 0 0 2px; background: var(--cell);
+    border: 1px solid var(--line-soft); border-radius: 3px; transition: background .15s, border-color .15s;
+  }
+  .arrow:hover { border-color: var(--g); background: rgba(var(--acc), .14); }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; cursor: pointer; --p: 0%; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--g2) 0, var(--g) var(--p), rgba(var(--tx), .14) var(--p));
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; transform: rotate(45deg);
+    background: var(--text); border: 2px solid var(--g); box-shadow: 0 0 10px rgba(var(--acc), .5);
+  }
+  input[type=range]:focus-visible { outline: none; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(var(--acc), .4); }
+
+  /* rejilla de aspectos */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: min(44vh, 400px); overflow-y: auto; margin-top: 10px; scrollbar-width: thin; scrollbar-color: var(--g2) transparent; }
+  .cell {
+    position: relative; min-height: 52px; padding: 19px 8px 8px; text-align: left; font-size: 13px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--cell); border: 1px solid var(--line-soft); border-radius: 3px;
+    transition: background .12s, border-color .12s;
+  }
+  .cell small { position: absolute; top: 5px; left: 8px; font-size: 10px; font-weight: 700; color: var(--mute); }
+  .cell:hover { border-color: var(--line); background: rgba(var(--acc), .06); }
+  .cell[aria-pressed=true] { background: rgba(var(--acc), .16); border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
+  .cell[aria-pressed=true] small { color: var(--g); }
+  .mempty { grid-column: 1 / -1; padding: 12px; color: var(--mute); }
+
+  .btools { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 14px; }
+  .btools .btn { padding: 0 14px; }
+
+  /* pie izquierdo */
+  .foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line-soft); }
+  .prog { flex: none; }
+  .prog small { display: block; font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--mute); text-transform: uppercase; }
+  .prog b { font-size: 18px; font-weight: 800; }
+  .prog b span { font-size: 13px; color: var(--mute); font-weight: 600; }
+  .foot-r { margin-left: auto; display: flex; gap: 8px; }
+  .btn { padding: 12px 13px; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; border-radius: 3px; }
+  .btn-sec { background: var(--cell); border: 1px solid var(--line-soft); color: var(--mute); }
+  .btn-sec:hover:not(:disabled) { color: var(--text); border-color: var(--line); }
+  .btn-sec:disabled { opacity: .4; }
+  .btn-main { border: 0; color: var(--on); background: linear-gradient(100deg, var(--g), var(--g2)); box-shadow: 0 6px 22px rgba(var(--acc), .28); transition: filter .15s; }
+  .btn-main:hover:not(:disabled) { filter: brightness(1.1); }
+  .btn-main:disabled { opacity: .5; box-shadow: none; }
+  .err { position: absolute; left: 16px; right: 16px; bottom: 70px; margin: 0; padding: 8px 10px; font-size: 13px; color: var(--danger); background: rgba(45, 28, 4, .94); border: 1px solid rgba(255, 180, 84, .45); border-radius: 3px; }
+  .err:empty { display: none; }
+
+  /* panel derecho */
+  .rhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .rhead span { font-size: 11px; font-weight: 800; letter-spacing: .14em; color: var(--g); text-transform: uppercase; }
+  .rhead span::before { content: "◆ "; }
+  .rhead em { font-style: normal; font-size: 11px; font-weight: 700; padding: 3px 8px; color: var(--mute); border: 1px solid var(--line-soft); border-radius: 3px; }
+  #steps { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--g2) transparent; }
+  .step { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; text-align: left; background: var(--cell); border: 1px solid var(--line-soft); border-radius: 3px; transition: border-color .15s, background .15s; }
+  .step:hover { border-color: var(--line); }
+  .step .num { width: 34px; height: 34px; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--mute); border: 1px solid var(--line-soft); border-radius: 3px; }
+  .step strong { display: block; font-size: 14px; }
+  .step small { display: block; font-size: 11px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+  .step .ck { font-size: 13px; color: var(--g); opacity: 0; }
+  .step.done .ck { opacity: 1; }
+  .step.active { background: linear-gradient(90deg, rgba(var(--acc), .22), rgba(var(--acc), .06)); border-color: var(--g); }
+  .step.active .num { background: var(--g); color: var(--on); border-color: var(--g); }
+  .pct { display: flex; justify-content: space-between; margin: 14px 0 6px; font-size: 12px; color: var(--mute); }
+  .pct b { color: var(--text); font-size: 14px; }
+  .bar { display: flex; gap: 3px; }
+  .bar i { flex: 1; height: 5px; background: rgba(var(--tx), .12); }
+  .bar i.on { background: var(--g); box-shadow: 0 0 8px rgba(var(--acc), .5); }
+  .tip { display: grid; grid-template-columns: 18px 1fr; gap: 9px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; line-height: 1.45; color: var(--mute); }
+  .tip i { width: 16px; height: 16px; border-radius: 50%; background: var(--g); color: var(--on); font-style: normal; font-weight: 900; font-size: 11px; display: grid; place-items: center; }
+  .tip b { color: var(--text); }
+
+  /* barra de cámara inferior */
+  #dock > div { position: relative; }
+  #dock { position: absolute; bottom: 4vh; left: calc(var(--lw) + 3vw + 20px); right: calc(var(--rw) + 3vw + 20px); display: flex; justify-content: center; pointer-events: none; }
+  #dockbar { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; padding: 6px; background: var(--bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 4px; }
+  #dockbar button { height: 34px; padding: 0 13px; font-weight: 600; font-size: 13px; color: var(--mute); background: transparent; border: 0; border-radius: 3px; transition: color .15s, background .15s; }
+  #dockbar button:hover:not(:disabled) { color: var(--text); background: rgba(var(--tx), .06); }
+  #dockbar button[aria-pressed=true] { color: var(--g); background: rgba(var(--acc), .14); box-shadow: inset 0 0 0 1px var(--line); }
+  #dockbar button:disabled { opacity: .35; }
+  #dockbar .ico { width: 36px; padding: 0; font-size: 17px; }
+  #dockbar .sep { width: 1px; height: 22px; background: var(--line-soft); margin: 0 4px; }
+  #dockbar .accent { color: var(--g); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; background: rgba(var(--acc), .1); }
+  #dockbar .accent.pulse { animation: pulse .5s; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(var(--acc), .7); } 100% { box-shadow: 0 0 0 12px rgba(var(--acc), 0); } }
+  .distw { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--mute); }
+  .distw input { width: 110px; }
+  #colorbtn i { display: block; width: 16px; height: 16px; margin: auto; border-radius: 50%; background: var(--g); border: 2px solid var(--text); }
+  #colorpop { position: absolute; right: 0; bottom: calc(100% + 8px); width: 196px; padding: 10px; background: var(--bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+  #colorpop .rgb { display: grid; grid-template-columns: 14px 1fr 30px; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--mute); }
+  #colorpop .rgb output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+  #colorpop .rgb input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #000, var(--c)); }
+  #colorpop .rgb input { height: 18px; }
+  #colorpop .presets { display: flex; gap: 6px; margin-top: 8px; }
+  #colorpop .presets button { flex: 1; height: 22px; padding: 0; border: 2px solid rgba(var(--tx), .5); border-radius: 3px; }
+  #colorpop .hex { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11px; font-weight: 700; color: var(--mute); text-transform: uppercase; letter-spacing: .08em; }
+  #colorpop input[type=color] { width: 44px; height: 24px; padding: 0; border: 1px solid var(--line-soft); background: none; border-radius: 3px; cursor: pointer; }
+  .camwarn { margin: 0 0 8px; font-size: 12px; color: var(--mute); text-align: center; }
+
+  @media (max-width: 1100px) { #right { display: none; } #dock { right: 3vw; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="stage"></div>
+  <img id="logo" src="logo.png" alt="Hispania RP">
+  <div class="shade"></div>
+
+  <!-- ====== panel izquierdo ====== -->
+  <aside class="panel" id="left">
+    <div class="flagbar"></div>
+    <div class="head">
+      <span class="chip"><i></i>Creador de personaje</span>
+      <span class="badge">Nuevo</span>
+    </div>
+
+    <div class="titlebar">
+      <div>
+        <p class="stepno" id="stepno">Paso 1 de 1</p>
+        <h1 id="title">Tu documento</h1>
+      </div>
+      <p class="desc" id="desc"></p>
+    </div>
+
+    <div class="tabbar">
+      <button type="button" class="tabarrow" id="tab-l" aria-label="Categorías anteriores">‹</button>
+      <div id="tabscroll"><div id="tabs" role="group" aria-label="Categorías"></div></div>
+      <button type="button" class="tabarrow" id="tab-r" aria-label="Más categorías">›</button>
+    </div>
+
+    <div class="scroll" id="scroll">
+      <!-- Identidad -->
+      <section class="pane" id="pane-id">
+        <div class="row">
+          <label class="lab" for="first">Nombre</label>
+          <input id="first" type="text" autocomplete="off" placeholder="Nombre">
+        </div>
+        <div class="row">
+          <label class="lab" for="last">Apellidos</label>
+          <input id="last" type="text" autocomplete="off" placeholder="Apellidos">
+        </div>
+        <div class="two row">
+          <div>
+            <label class="lab" id="gender-label">Sexo</label>
+            <div class="seg" role="group" aria-labelledby="gender-label">
+              <button type="button" data-g="male" aria-pressed="false">♂ Hombre</button>
+              <button type="button" data-g="female" aria-pressed="false">♀ Mujer</button>
+            </div>
+          </div>
+          <div>
+            <label class="lab" for="age">Edad</label>
+            <input id="age" type="number" inputmode="numeric" placeholder="Años">
+          </div>
+        </div>
+      </section>
+
+      <!-- Aspecto base (peds) -->
+      <section class="pane hidden" id="pane-modelo">
+        <div class="ctl-head"><label for="model-search" class="lab" style="margin:0">Buscar</label><output id="model-out">—</output></div>
+        <div class="ctl-body" style="margin-top:6px">
+          <button type="button" class="arrow" id="model-prev" aria-label="Aspecto anterior">‹</button>
+          <input id="model-search" type="text" autocomplete="off" placeholder="Nombre del aspecto…">
+          <button type="button" class="arrow" id="model-next" aria-label="Aspecto siguiente">›</button>
+        </div>
+        <div class="grid" id="model-list"></div>
+      </section>
+
+      <!-- Categorías de piezas -->
+      <div id="pane-groups"></div>
+
+      <!-- Cuerpo -->
+      <section class="pane hidden" id="pane-cuerpo">
+        <div class="btools">
+          <input id="body-search" type="text" autocomplete="off" placeholder="Buscar ajuste…">
+          <button type="button" class="btn btn-sec" id="body-reset">Restablecer</button>
+        </div>
+        <div id="sliders"></div>
+      </section>
+    </div>
+
+    <p id="error" class="err" role="alert"></p>
+
+    <div class="foot">
+      <div class="prog"><small>Progreso</small><b id="pg">1<span> / 1</span></b></div>
+      <div class="foot-r">
+        <button id="back" class="btn btn-sec" type="button">Atrás</button>
+        <button id="next" class="btn btn-main" type="button">Siguiente</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ====== panel derecho ====== -->
+  <aside class="panel" id="right">
+    <div class="rhead"><span>Tu personaje</span><em id="rstep">Paso 1 / 1</em></div>
+    <div id="steps"></div>
+    <div class="pct"><span>Creado al</span><b id="pct">0 %</b></div>
+    <div class="bar" id="bar"></div>
+    <p class="tip"><i>i</i><span>La cámara sigue la categoría automáticamente. <b>Arrastra</b> para girar y usa la <b>barra de distancia</b> para acercar o alejar.</span></p>
+  </aside>
+
+  <!-- ====== barra de cámara ====== -->
+  <div id="dock">
+    <div>
+      <p class="camwarn hidden" id="camwarn">La cámara del creador no está disponible. Puedes girar al personaje arrastrando.</p>
+      <div id="dockbar" role="toolbar" aria-label="Cámara y herramientas">
+        <span id="camgroup" style="display:contents">
+          <button type="button" class="ico" id="rot-l" aria-label="Girar a la izquierda">⟲</button>
+          <button type="button" class="ico" id="rot-r" aria-label="Girar a la derecha">⟳</button>
+          <span class="sep"></span>
+          <button type="button" data-v="full" aria-pressed="true">Cuerpo</button>
+          <button type="button" data-v="face" aria-pressed="false">Cara</button>
+          <button type="button" data-v="torso" aria-pressed="false">Torso</button>
+          <button type="button" data-v="legs" aria-pressed="false">Piernas</button>
+          <button type="button" data-v="feet" aria-pressed="false">Pies</button>
+          <span class="sep"></span>
+          <label class="distw" for="dist">Distancia <input type="range" id="dist" min="0.4" max="2" step="0.02" value="1"></label>
+          <span class="sep"></span>
+        </span>
+        <button type="button" id="nudge" title="El personaje da un paso y vuelve; sirve para quitar la cámara cinematográfica">Mover un poco</button>
+        <button type="button" class="accent" id="random">Aleatorio</button>
+        <button type="button" class="ico" id="colorbtn" aria-label="Color del menú" title="Color del menú"><i></i></button>
+      </div>
+      <div id="colorpop" class="hidden">
+        <div class="rgb"><span>R</span><input type="range" id="cr" min="0" max="255" step="1"><output id="cro"></output></div>
+        <div class="rgb"><span>G</span><input type="range" id="cg" min="0" max="255" step="1"><output id="cgo"></output></div>
+        <div class="rgb"><span>B</span><input type="range" id="cb" min="0" max="255" step="1"><output id="cbo"></output></div>
+        <div class="hex"><span>Color</span><input type="color" id="cpick"></div>
+        <div class="presets" id="presets"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var RES = (typeof GetParentResourceName === 'function') ? GetParentResourceName() : 'hispania-personaje';
+  var $ = function (id) { return document.getElementById(id); };
+  var cfg = null, gender = null, sending = false, modelSel = null;
+  var tabs = [], tabIdx = 0, visited = {}, unlocked = false, silent = false;
+
+  var DESC = {
+    id: 'Escribe los datos de tu personaje. Solo podrás hacerlo una vez.',
+    modelo: 'Elige el aspecto base. Usa el buscador para encontrarlo.',
+    Aspecto: 'Pelo, barba, cejas, maquillaje y detalles de la cara.',
+    Ropa: 'Las prendas que llevará tu personaje.',
+    Accesorios: 'Gafas, gorros, relojes y más.',
+    cuerpo: 'Ajusta las proporciones del cuerpo.'
+  };
+  var RANDOM_KEYS = ['hair', 'hair_colour', 'beard', 'beard_colour', 'brows', 'tshirts', 'trousers', 'shoes'];
+
+  function post(name, data) {
+    return fetch('https://' + RES + '/' + name, {
+      method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(data || {})
+    }).catch(function () {});
+  }
+  function isOpen() { return $('root').classList.contains('open'); }
+  function setError(msg) { $('error').textContent = msg || ''; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fill(inp) {
+    var min = parseFloat(inp.min), max = parseFloat(inp.max);
+    inp.style.setProperty('--p', (max > min ? ((parseFloat(inp.value) - min) / (max - min)) * 100 : 0) + '%');
+  }
+
+  // ---- cada clic, tecla o movimiento cuenta como actividad
+  var lastPing = 0;
+  function ping() {
+    if (!isOpen()) return;
+    var n = Date.now();
+    if (n - lastPing < 250) return;
+    lastPing = n; post('activity', {});
+  }
+  ['pointerdown', 'pointermove', 'click', 'keydown', 'wheel', 'input', 'change'].forEach(function (t) {
+    window.addEventListener(t, ping, true);
+  });
+  setInterval(ping, 2000);
+
+  // ---- cámara
+  var camOk = true, currentView = 'full', zoomVal = 1.0, rotVal = 0, rotTimer = null;
+  function setView(v, force) {
+    if (silent || !v || (v === currentView && !force)) return;
+    currentView = v;
+    document.querySelectorAll('#dockbar [data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === v ? 'true' : 'false'); });
+    post('camera', { view: v });
+  }
+  function sendRot() {
+    if (rotTimer) return;
+    rotTimer = setTimeout(function () { rotTimer = null; post('camera', { rot: rotVal }); }, 40);
+  }
+  function addRot(d) { rotVal = (((rotVal + d) % 360) + 360) % 360; sendRot(); }
+  var zoomTimer = null;
+  var dist = $('dist');
+  dist.addEventListener('input', function () {
+    zoomVal = parseFloat(dist.value); fill(dist);
+    if (zoomTimer) return;
+    zoomTimer = setTimeout(function () { zoomTimer = null; post('camera', { zoom: zoomVal }); }, 40);
+  });
+  document.querySelectorAll('#dockbar [data-v]').forEach(function (b) { b.addEventListener('click', function () { setView(b.dataset.v, true); }); });
+  $('rot-l').addEventListener('click', function () { addRot(-30); });
+  $('rot-r').addEventListener('click', function () { addRot(30); });
+  $('nudge').addEventListener('click', function () {
+    post('nudge', {});
+    var b = $('nudge'); b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse');
+  });
+
+  var stage = $('stage'), dragging = false, lastX = 0;
+  stage.addEventListener('pointerdown', function (e) {
+    dragging = true; lastX = e.clientX; stage.classList.add('drag');
+    try { stage.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  stage.addEventListener('pointermove', function (e) { if (dragging) { addRot((e.clientX - lastX) * 0.5); lastX = e.clientX; } });
+  function endDrag() { dragging = false; stage.classList.remove('drag'); }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // ---- color del menú (RGB)
+  var COLOR_KEY = 'hispania-personaje:color';
+  var PRESETS = [[235, 60, 66], [255, 196, 0], [255, 122, 61], [214, 90, 200], [60, 140, 255], [29, 233, 160]];
+  function hex2(n) { return (n < 16 ? '0' : '') + n.toString(16); }
+  function applyColor(r, g, b, save) {
+    var st = document.documentElement.style;
+    st.setProperty('--acc', r + ',' + g + ',' + b);
+    st.setProperty('--acc2', Math.round(r * .78) + ',' + Math.round(g * .78) + ',' + Math.round(b * .78));
+    st.setProperty('--on', (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#1a0a0b' : '#fff');
+    $('cr').value = r; $('cg').value = g; $('cb').value = b;
+    $('cro').textContent = r; $('cgo').textContent = g; $('cbo').textContent = b;
+    $('cpick').value = '#' + hex2(r) + hex2(g) + hex2(b);
+    ['cr', 'cg', 'cb'].forEach(function (id) { fill($(id)); });
+    if (save) { try { localStorage.setItem(COLOR_KEY, [r, g, b].join(',')); } catch (e) {} }
+  }
+  (function initColor() {
+    $('cr').style.setProperty('--c', '#ff0000'); $('cg').style.setProperty('--c', '#00ff00'); $('cb').style.setProperty('--c', '#0000ff');
+    PRESETS.forEach(function (p) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.style.background = 'rgb(' + p.join(',') + ')'; b.setAttribute('aria-label', 'Color ' + p.join(','));
+      b.addEventListener('click', function () { applyColor(p[0], p[1], p[2], true); });
+      $('presets').appendChild(b);
+    });
+    ['cr', 'cg', 'cb'].forEach(function (id) {
+      $(id).addEventListener('input', function () { applyColor(+$('cr').value, +$('cg').value, +$('cb').value, true); });
+    });
+    $('cpick').addEventListener('input', function () {
+      var v = $('cpick').value;
+      applyColor(parseInt(v.substr(1, 2), 16), parseInt(v.substr(3, 2), 16), parseInt(v.substr(5, 2), 16), true);
+    });
+    $('colorbtn').addEventListener('click', function () { $('colorpop').classList.toggle('hidden'); });
+    var c = PRESETS[0];
+    try {
+      var sv = (localStorage.getItem(COLOR_KEY) || '').split(',').map(Number);
+      if (sv.length === 3 && sv.every(function (n) { return n >= 0 && n <= 255; })) c = sv;
+    } catch (e) {}
+    applyColor(c[0], c[1], c[2], false);
+  })();
+
+  // ---- validación (el servidor lo vuelve a comprobar todo)
+  function cleanName(s) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    var len = Array.from(s).length;
+    if (!cfg || len < cfg.nameMin || len > cfg.nameMax) return null;
+    if (/[\u0000-\u001f\u007f<>&"'\\%`;]/.test(s)) return null;
+    return s;
+  }
+  function checkIdentity() {
+    if (!cleanName($('first').value)) return 'El nombre debe tener entre ' + cfg.nameMin + ' y ' + cfg.nameMax + ' letras, sin símbolos raros.';
+    if (!cleanName($('last').value)) return 'Los apellidos deben tener entre ' + cfg.nameMin + ' y ' + cfg.nameMax + ' letras, sin símbolos raros.';
+    var age = parseInt($('age').value, 10);
+    if (!(age >= cfg.minAge && age <= cfg.maxAge)) return 'La edad debe estar entre ' + cfg.minAge + ' y ' + cfg.maxAge + '.';
+    if (!gender) return 'Elige el sexo del personaje.';
+    return null;
+  }
+
+  // ---- lectura del formulario
+  function bodyValues() {
+    var out = {};
+    document.querySelectorAll('#sliders input[type=range]').forEach(function (i) { out[i.dataset.id] = parseFloat(i.value); });
+    return out;
+  }
+  function pieceValues() {
+    var out = {};
+    document.querySelectorAll('#pane-groups input[type=range]').forEach(function (i) {
+      var v = parseInt(i.value, 10);
+      if (v > 0) out[i.dataset.key] = v;
+    });
+    return out;
+  }
+  function form() {
+    return { first: $('first').value, last: $('last').value, age: parseInt($('age').value, 10), gender: gender, model: modelSel, pieces: pieceValues(), body: bodyValues() };
+  }
+
+  var timer = null;
+  function preview() {
+    renderSteps();
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      var f = form();
+      post('preview', { model: f.model, gender: f.gender, pieces: f.pieces, body: f.body });
+    }, 120);
+  }
+
+  // ---- aspecto base (peds) por género
+  var modelItems = [], modelShown = [];
+  function renderModels() {
+    var q = $('model-search').value.trim().toLowerCase();
+    var list = $('model-list'); list.textContent = '';
+    modelShown = modelItems.filter(function (m) { return !q || m.label.toLowerCase().indexOf(q) !== -1; });
+    if (!modelShown.length) {
+      var e = document.createElement('div'); e.className = 'mempty'; e.textContent = 'No hay aspectos con ese nombre.'; list.appendChild(e); return;
+    }
+    modelShown.slice(0, 160).forEach(function (m, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'cell'; b.title = m.label;
+      var n = document.createElement('small'); n.textContent = pad(i + 1);
+      b.appendChild(n); b.appendChild(document.createTextNode(m.label));
+      b.setAttribute('aria-pressed', m.index === modelSel ? 'true' : 'false');
+      b.addEventListener('click', function () { selectModel(m.index, true); });
+      b.dataset.idx = m.index;
+      list.appendChild(b);
+    });
+    var cur = list.querySelector('[aria-pressed=true]');
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+  }
+  function selectModel(idx, fromClick) {
+    modelSel = idx;
+    var m = modelItems.filter(function (x) { return x.index === idx; })[0];
+    $('model-out').textContent = m ? m.label : '—';
+    document.querySelectorAll('#model-list .cell').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.idx) === String(idx) ? 'true' : 'false'); });
+    if (fromClick) { setView('full'); preview(); }
+  }
+  function stepModel(d) {
+    if (!modelShown.length) return;
+    var pos = -1;
+    modelShown.forEach(function (m, i) { if (m.index === modelSel) pos = i; });
+    pos = (pos + d + modelShown.length) % modelShown.length;
+    selectModel(modelShown[pos].index, true);
+  }
+  function refreshModels() {
+    modelItems = [];
+    (cfg.models || []).forEach(function (it, i) { if (it.gender === gender) modelItems.push({ index: i + 1, label: it.label }); });
+    $('model-search').value = '';
+    modelSel = modelItems.length ? modelItems[0].index : null;
+    renderModels(); selectModel(modelSel, false);
+  }
+  $('model-search').addEventListener('input', renderModels);
+  $('model-prev').addEventListener('click', function () { stepModel(-1); });
+  $('model-next').addEventListener('click', function () { stepModel(1); });
+
+  // ---- piezas
+  function slotControl(s, n) {
+    var wrap = document.createElement('div'); wrap.className = 'ctl';
+    var head = document.createElement('div'); head.className = 'ctl-head';
+    var lab = document.createElement('label'); lab.textContent = s.label; lab.htmlFor = 's_' + s.key;
+    var out = document.createElement('output');
+    head.appendChild(lab); head.appendChild(out);
+    var body = document.createElement('div'); body.className = 'ctl-body';
+    var prev = document.createElement('button'); prev.type = 'button'; prev.className = 'arrow'; prev.textContent = '‹'; prev.setAttribute('aria-label', s.label + ': anterior');
+    var next = document.createElement('button'); next.type = 'button'; next.className = 'arrow'; next.textContent = '›'; next.setAttribute('aria-label', s.label + ': siguiente');
+    var inp = document.createElement('input');
+    inp.type = 'range'; inp.id = 's_' + s.key; inp.dataset.key = s.key; inp.min = 0; inp.max = n; inp.step = 1; inp.value = 0;
+    function show() { out.textContent = (parseInt(inp.value, 10) === 0) ? 'Ninguno' : inp.value + ' / ' + n; fill(inp); }
+    function move(d) {
+      setView(s.view || 'full');
+      var v = parseInt(inp.value, 10) + d;
+      if (v < 0) v = n; if (v > n) v = 0;
+      inp.value = v; show(); preview();
+    }
+    inp.addEventListener('input', function () { setView(s.view || 'full'); show(); preview(); });
+    inp.addEventListener('focus', function () { setView(s.view || 'full'); });
+    prev.addEventListener('click', function () { move(-1); });
+    next.addEventListener('click', function () { move(1); });
+    show();
+    body.appendChild(prev); body.appendChild(inp); body.appendChild(next);
+    wrap.appendChild(head); wrap.appendChild(body);
+    return wrap;
+  }
+  function buildSlots() {
+    var box = $('pane-groups'); box.textContent = '';
+    if (!gender) return;
+    var groups = {};
+    (cfg.slots || []).forEach(function (s) {
+      var n = s[gender];
+      if (!n) return;
+      if (!groups[s.group]) {
+        var p = document.createElement('section');
+        p.className = 'pane hidden'; p.dataset.tab = s.group; p.dataset.label = s.group; p.dataset.view = s.view || 'full';
+        box.appendChild(p); groups[s.group] = p;
+      }
+      groups[s.group].appendChild(slotControl(s, n));
+    });
+  }
+
+  // ---- cuerpo
+  function buildSliders(keep) {
+    var box = $('sliders'); box.textContent = '';
+    (cfg.body || []).forEach(function (c) {
+      var wrap = document.createElement('div'); wrap.className = 'ctl';
+      var head = document.createElement('div'); head.className = 'ctl-head';
+      var lab = document.createElement('label'); lab.textContent = c.label; lab.htmlFor = 'b_' + c.id;
+      var out = document.createElement('output'); out.textContent = '0.00';
+      head.appendChild(lab); head.appendChild(out);
+      var body = document.createElement('div'); body.className = 'ctl-body solo';
+      var inp = document.createElement('input');
+      inp.type = 'range'; inp.id = 'b_' + c.id; inp.dataset.id = c.id; inp.min = c.min; inp.max = c.max; inp.step = c.step || 0.05;
+      var kv = keep && keep[c.id];
+      inp.value = (typeof kv === 'number' && kv >= c.min && kv <= c.max) ? kv : 0;
+      out.textContent = parseFloat(inp.value).toFixed(2);
+      fill(inp);
+      inp.addEventListener('input', function () { setView('full'); out.textContent = parseFloat(inp.value).toFixed(2); fill(inp); preview(); });
+      body.appendChild(inp); wrap.appendChild(head); wrap.appendChild(body); box.appendChild(wrap);
+    });
+    applyBodyFilter();
+  }
+  function applyBodyFilter() {
+    var q = $('body-search').value.trim().toLowerCase();
+    document.querySelectorAll('#sliders .ctl').forEach(function (c) {
+      var t = c.querySelector('label').textContent.toLowerCase();
+      c.classList.toggle('hidden', !!q && t.indexOf(q) === -1);
+    });
+  }
+  $('body-search').addEventListener('input', applyBodyFilter);
+  $('body-reset').addEventListener('click', function () {
+    document.querySelectorAll('#sliders input[type=range]').forEach(function (i) { i.value = 0; i.dispatchEvent(new Event('input')); });
+  });
+
+  // ---- categorías (pasos)
+  function buildTabs() {
+    tabs = [{ id: 'id', label: 'Identidad', title: 'Tu documento', el: $('pane-id'), view: 'full' }];
+    if (cfg.models && cfg.models.length) tabs.push({ id: 'modelo', label: 'Aspecto base', title: 'Aspecto base', el: $('pane-modelo'), view: 'full' });
+    document.querySelectorAll('#pane-groups .pane').forEach(function (p) {
+      tabs.push({ id: p.dataset.tab, label: p.dataset.label, title: p.dataset.label, el: p, view: p.dataset.view });
+    });
+    if (cfg.body && cfg.body.length) tabs.push({ id: 'cuerpo', label: 'Cuerpo', title: 'Cuerpo', el: $('pane-cuerpo'), view: 'full' });
+  }
+
+  var sc = $('tabscroll');
+  function updArrows() {
+    $('tab-l').disabled = sc.scrollLeft <= 2;
+    $('tab-r').disabled = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2;
+  }
+  sc.addEventListener('scroll', updArrows);
+  $('tab-l').addEventListener('click', function () { sc.scrollBy({ left: -200, behavior: 'smooth' }); });
+  $('tab-r').addEventListener('click', function () { sc.scrollBy({ left: 200, behavior: 'smooth' }); });
+  sc.addEventListener('wheel', function (e) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { sc.scrollLeft += e.deltaY; e.preventDefault(); }
+  }, { passive: false });
+
+  function renderTabbar() {
+    var bar = $('tabs'); bar.textContent = '';
+    tabs.forEach(function (t, i) {
+      var b = document.createElement('button'); b.type = 'button';
+      var n = document.createElement('span'); n.className = 'tn'; n.textContent = pad(i + 1);
+      b.appendChild(n); b.appendChild(document.createTextNode(t.label));
+      b.setAttribute('aria-pressed', i === tabIdx ? 'true' : 'false');
+      if (i > 0 && !unlocked) b.classList.add('lock');
+      b.addEventListener('click', function () { goTo(i); });
+      bar.appendChild(b);
+    });
+    var act = bar.children[tabIdx];
+    if (act) sc.scrollTo({ left: act.offsetLeft - (sc.clientWidth - act.offsetWidth) / 2, behavior: 'smooth' });
+    setTimeout(updArrows, 50); updArrows();
+  }
+
+  function subtitle(t) {
+    if (t.id === 'id') {
+      var f = cleanName($('first').value), l = cleanName($('last').value);
+      return (f && l) ? f + ' ' + l : 'Pendiente';
+    }
+    if (t.id === 'modelo') {
+      var m = modelItems.filter(function (x) { return x.index === modelSel; })[0];
+      return m ? m.label : 'Pendiente';
+    }
+    var c = 0;
+    if (t.id === 'cuerpo') {
+      document.querySelectorAll('#sliders input').forEach(function (i) { if (parseFloat(i.value) !== 0) c++; });
+      return c ? c + (c === 1 ? ' ajuste' : ' ajustes') : 'Por defecto';
+    }
+    t.el.querySelectorAll('input[type=range]').forEach(function (i) { if (parseInt(i.value, 10) > 0) c++; });
+    return c ? c + (c === 1 ? ' elegida' : ' elegidas') : 'Sin elegir';
+  }
+  function renderSteps() {
+    if (!tabs.length) return;
+    var box = $('steps'); box.textContent = '';
+    var done = 0;
+    tabs.forEach(function (t, i) {
+      if (visited[t.id]) done++;
+      var b = document.createElement('button'); b.type = 'button';
+      b.className = 'step' + (i === tabIdx ? ' active' : '') + (visited[t.id] && i !== tabIdx ? ' done' : '');
+      var num = document.createElement('span'); num.className = 'num'; num.textContent = pad(i + 1);
+      var tx = document.createElement('span');
+      var st = document.createElement('strong'); st.textContent = t.label;
+      var sm = document.createElement('small'); sm.textContent = subtitle(t);
+      tx.appendChild(st); tx.appendChild(sm);
+      var ck = document.createElement('span'); ck.className = 'ck'; ck.textContent = '✓';
+      b.appendChild(num); b.appendChild(tx); b.appendChild(ck);
+      b.addEventListener('click', function () { goTo(i); });
+      box.appendChild(b);
+    });
+    $('pct').textContent = Math.round(done / tabs.length * 100) + ' %';
+    var bar = $('bar'); bar.textContent = '';
+    tabs.forEach(function (t) { var s = document.createElement('i'); if (visited[t.id]) s.className = 'on'; bar.appendChild(s); });
+    $('rstep').textContent = 'Paso ' + (tabIdx + 1) + ' / ' + tabs.length;
+  }
+  function renderPanes() {
+    document.querySelectorAll('.pane').forEach(function (p) { p.classList.add('hidden'); });
+    if (tabs[tabIdx]) tabs[tabIdx].el.classList.remove('hidden');
+    $('scroll').scrollTop = 0;
+  }
+  function renderHeader() {
+    var t = tabs[tabIdx]; if (!t) return;
+    $('title').textContent = t.title;
+    $('stepno').textContent = 'Paso ' + pad(tabIdx + 1) + ' de ' + pad(tabs.length);
+    $('desc').textContent = DESC[t.id] || DESC[t.label] || '';
+  }
+  function renderFooter() {
+    var last = tabIdx === tabs.length - 1;
+    $('pg').innerHTML = '';
+    $('pg').appendChild(document.createTextNode(String(tabIdx + 1)));
+    var sp = document.createElement('span'); sp.textContent = ' / ' + tabs.length; $('pg').appendChild(sp);
+    $('back').disabled = tabIdx === 0;
+    $('next').textContent = last ? 'Confirmar' : 'Siguiente';
+    $('next').disabled = sending;
+    $('random').disabled = !unlocked;
+    var cam = $('camgroup'); cam.style.display = camOk ? 'contents' : 'none';
+    $('camwarn').classList.toggle('hidden', camOk);
+  }
+  function renderAll() { renderTabbar(); renderPanes(); renderHeader(); renderSteps(); renderFooter(); }
+
+  function goTo(i) {
+    if (!cfg || !tabs.length) return;
+    i = Math.max(0, Math.min(tabs.length - 1, i));
+    var firstUnlock = false;
+    if (i > 0 && !unlocked) {
+      var err = checkIdentity();
+      if (err) { tabIdx = 0; renderAll(); return setError(err); }
+      unlocked = true; firstUnlock = true;
+    }
+    setError('');
+    tabIdx = i; visited[tabs[i].id] = true;
+    renderAll();
+    if (firstUnlock) { setView('full', true); preview(); }
+    else if (i > 0) setView(tabs[i].view || 'full');
+  }
+
+  // ---- aleatorio
+  function rand(n) { return Math.floor(Math.random() * n); }
+  function randomize() {
+    if (!unlocked) return;
+    silent = true;
+    if (modelItems.length) { selectModel(modelItems[rand(modelItems.length)].index, false); renderModels(); }
+    document.querySelectorAll('#pane-groups input[type=range]').forEach(function (inp) {
+      if (RANDOM_KEYS.indexOf(inp.dataset.key) === -1) return;
+      var n = parseInt(inp.max, 10);
+      inp.value = rand(n + 1);
+      inp.dispatchEvent(new Event('input'));
+    });
+    document.querySelectorAll('#sliders input[type=range]').forEach(function (inp) {
+      var min = parseFloat(inp.min), max = parseFloat(inp.max);
+      inp.value = ((Math.random() * 2 - 1) * 0.25 * (max - min) / 2).toFixed(2);
+      inp.dispatchEvent(new Event('input'));
+    });
+    silent = false;
+    setView('full', true);
+    renderSteps(); preview();
+  }
+  $('random').addEventListener('click', randomize);
+
+  // ---- eventos
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      gender = b.dataset.g;
+      document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      refreshModels(); buildSlots(); buildTabs(); renderAll();
+    });
+  });
+  ['first', 'last', 'age'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); goTo(1); } });
+    $(id).addEventListener('input', renderSteps);
+  });
+  $('back').addEventListener('click', function () { goTo(tabIdx - 1); });
+  $('next').addEventListener('click', function () {
+    if (tabIdx < tabs.length - 1) return goTo(tabIdx + 1);
+    if (sending) return;
+    var err = checkIdentity();
+    if (err) { goTo(0); return setError(err); }
+    setError('');
+    sending = true; renderFooter();
+    post('save', form());
+    setTimeout(function () { sending = false; renderFooter(); }, 4000);
+  });
+
+  window.addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.action === 'open') {
+      cfg = d.config; gender = null; sending = false; modelSel = null; unlocked = false; visited = { id: true }; tabIdx = 0;
+      setError(''); $('body-search').value = '';
+      $('first').value = ''; $('last').value = '';
+      $('first').maxLength = cfg.nameMax; $('last').maxLength = cfg.nameMax;
+      $('age').value = ''; $('age').min = cfg.minAge; $('age').max = cfg.maxAge;
+      document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+      modelItems = []; $('model-list').textContent = ''; $('pane-groups').textContent = '';
+      buildSliders(); buildTabs();
+      currentView = 'full'; zoomVal = 1.0; rotVal = 0; dist.value = 1; fill(dist);
+      document.querySelectorAll('#dockbar [data-v]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === 'full' ? 'true' : 'false'); });
+      renderAll();
+      $('root').classList.add('open');
+      setTimeout(function () { $('first').focus(); }, 50);
+    } else if (d.action === 'body') {
+      if (!cfg) return;
+      var prevId = tabs[tabIdx] && tabs[tabIdx].id, keep = bodyValues();
+      cfg.body = d.body || [];
+      buildSliders(keep); buildTabs();
+      tabIdx = 0;
+      tabs.forEach(function (t, i) { if (t.id === prevId) tabIdx = i; });
+      renderAll();
+    } else if (d.action === 'cam') {
+      camOk = d.ok !== false; renderFooter();
+    } else if (d.action === 'close') {
+      $('root').classList.remove('open');
+    } else if (d.action === 'error') {
+      sending = false;
+      if (d.step === 1) { tabIdx = 0; }
+      renderAll(); setError(d.message || 'No se pudo guardar.');
+    }
+  });
+})();
+</script>
+</body>
+</html>
